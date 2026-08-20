@@ -1,0 +1,39 @@
+{
+  "findings": [
+    {
+      "confidence": "high",
+      "explanation": "The module creates exactly one aws_cloudhsm_v2_hsm resource, hard-pinned to var.subnets[0]'s subnet via tolist(aws_cloudhsm_v2_cluster.hsm_cluster.subnet_ids)[0]. AWS's own CloudHSM guidance is to run at least two HSMs in different Availability Zones \u2014 a cluster with a single HSM has no failover: if that one HSM's AZ has an outage, or the HSM itself fails, the cluster stops serving crypto operations entirely. The module's interface (a single resource block, no count/for_each) makes it structurally impossible for a consumer to deploy an HA cluster without forking the module, even though var.subnets already accepts a multi-AZ list specifically for the cluster's subnet_ids.",
+      "file": "aws_cloudhsm_v2_hsm.hsm.tf",
+      "first_seen": "2026-08-19",
+      "fixable": false,
+      "id": "HOLDEN_BP_001",
+      "last_seen": "2026-08-19",
+      "line": 1,
+      "principle": "reliability",
+      "remediation": "Convert the single resource to a for_each over the subnets (or a dedicated count/hsm_count variable) so callers can provision one HSM per AZ, e.g. `for_each = { for s in var.subnets : s.availability_zone => s }` with `subnet_id = each.value.id`. This changes the resource's address from a bare label to an indexed one, so pair it with a `moved` block (or document the required `terraform state mv`) for existing consumers migrating from the single-instance version.",
+      "resource": "aws_cloudhsm_v2_hsm.cluster_hsm",
+      "severity": "MEDIUM",
+      "status": "fixed",
+      "title": "CloudHSM cluster only ever gets a single HSM \u2014 no high availability"
+    },
+    {
+      "confidence": "medium",
+      "explanation": "output \"cluster\" returns the whole aws_cloudhsm_v2_cluster.hsm_cluster object and output \"hsm\" returns the whole aws_cloudhsm_v2_hsm.cluster_hsm object, rather than named attributes (cluster_id, cluster_state, hsm_id, etc.). Consumers referencing module.hsm.cluster.some_attr are coupled to the aws provider's exact resource schema \u2014 a provider upgrade that renames or restructures an attribute breaks every caller silently at plan time, with no module-level compatibility layer to absorb it.",
+      "file": "outputs.tf",
+      "first_seen": "2026-08-19",
+      "fixable": false,
+      "id": "HOLDEN_BP_002",
+      "last_seen": "2026-08-19",
+      "line": 3,
+      "principle": "maintainability",
+      "remediation": "Replace the two blanket outputs with named attribute outputs, e.g. output \"cluster_id\" { value = aws_cloudhsm_v2_cluster.hsm_cluster.cluster_id }, output \"hsm_id\" { value = aws_cloudhsm_v2_hsm.cluster_hsm.hsm_id }, plus whichever other specific fields callers need. This is an interface change for existing consumers (module.hsm.cluster.X access patterns would need to become module.hsm.cluster_X), so it should be a deliberate, coordinated change rather than a silent fix.",
+      "resource": "output.cluster, output.hsm",
+      "severity": "INFO",
+      "status": "fixed",
+      "title": "Outputs expose entire resource objects instead of specific attributes"
+    }
+  ],
+  "scan_date": "2026-08-19T00:00:00Z",
+  "scan_path": ".",
+  "suggested_policies": []
+}

@@ -2,9 +2,8 @@
 data "aws_availability_zones" "available" {}
 
 resource "aws_vpc" "cloudhsm_v2_vpc" {
-  # checkov:skip=CKV2_AWS_11: ADD REASON
-  # checkov:skip=CKV2_AWS_1: ADD REASON
-  cidr_block = "10.0.0.0/16"
+  cidr_block           = "10.0.0.0/16"
+  enable_dns_hostnames = true
 }
 
 resource "aws_subnet" "cloudhsm_v2_subnets" {

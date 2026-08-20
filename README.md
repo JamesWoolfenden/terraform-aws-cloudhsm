@@ -5,7 +5,6 @@
 [![GitHub tag (latest SemVer)](https://img.shields.io/github/tag/JamesWoolfenden/terraform-aws-cloudhsm.svg?label=latest)](https://github.com/JamesWoolfenden/terraform-aws-cloudhsm/releases/latest)
 ![Terraform Version](https://img.shields.io/badge/tf-%3E%3D0.14.0-blue.svg)
 [![pre-commit](https://img.shields.io/badge/pre--commit-enabled-brightgreen?logo=pre-commit&logoColor=white)](https://github.com/pre-commit/pre-commit)
-[![checkov](https://img.shields.io/badge/checkov-verified-brightgreen)](https://www.checkov.io/)
 
 Terraform module -
 
@@ -16,8 +15,6 @@ It's 100% Open Source and licensed under the [APACHE2](LICENSE).
 ## Usage
 
 This is just a very basic example.
-
-![alt text](./diagram/api.png)
 
 Include **module.hsm.tf** this repository as a module in your existing terraform code:
 
@@ -83,6 +80,7 @@ No modules.
 The Terraform resource required is:
 
 ```golang
+# apply role — full permissions for terraform apply
 resource "aws_iam_policy" "terraform_pike" {
   name_prefix = "terraform_pike"
   path        = "/"

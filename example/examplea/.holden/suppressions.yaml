@@ -1,0 +1,5 @@
+suppressions:
+  - policy_id: HLD_TF_029
+    resource_id: workspace
+    reason: "Single-purpose example workspace demonstrating CloudHSM with fully hardened flow-log S3 buckets (KMS, versioning, PAB, lifecycle) and their own IAM/KMS policies; permission count reflects that hardening, not broad blast radius."
+    approved_by: james.woolfenden@gmail.com

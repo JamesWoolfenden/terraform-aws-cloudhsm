@@ -1,0 +1,60 @@
+{
+  "findings": [
+    {
+      "confidence": "high",
+      "explanation": "aws_s3_bucket_logging.cloudhsm_v2_vpc_flow_logs (in aws_s3_bucket.cloudhsm_v2_vpc_flow_logs.tf:49-53) targets this bucket as its access-log destination. AWS S3 server access logging only supports SSE-S3 (AES256) on the target bucket \u2014 SSE-KMS is not supported for log delivery targets, and AWS silently drops log records rather than erroring visibly. HLD_AWS_282 (encryption) requires every bucket's SSE config to use aws:kms, which is individually correct for a normal data bucket, but this bucket's role as a *logging target* is a subtype the rule doesn't know about \u2014 the two individually-passing configurations (KMS-encrypted bucket + logging-target role) combine into log delivery that never actually happens.",
+      "file": "example/examplea/aws_s3_bucket.cloudhsm_v2_vpc_flow_log_access_logs.tf",
+      "first_seen": "2026-08-19",
+      "fix": "resource \"aws_s3_bucket_server_side_encryption_configuration\" \"cloudhsm_v2_vpc_flow_log_access_logs\" {\n  bucket = aws_s3_bucket.cloudhsm_v2_vpc_flow_log_access_logs.id\n\n  rule {\n    apply_server_side_encryption_by_default {\n      sse_algorithm = \"AES256\"\n    }\n  }\n}",
+      "fixable": true,
+      "id": "HOLDEN_AI_001",
+      "last_seen": "2026-08-19",
+      "line": 14,
+      "principle": "encryption",
+      "related_resources": [
+        "aws_s3_bucket.cloudhsm_v2_vpc_flow_log_access_logs",
+        "aws_s3_bucket_logging.cloudhsm_v2_vpc_flow_logs",
+        "aws_kms_key.cloudhsm_v2_vpc_flow_logs"
+      ],
+      "remediation": "Change this resource's sse_algorithm to \"AES256\" and drop kms_master_key_id (S3 access logs to this bucket cannot use the shared CMK). Add a `# holden:ignore:HLD_AWS_282` suppression above the resource, since the AWS-imposed constraint \u2014 not an oversight \u2014 is why this bucket must stay on SSE-S3.",
+      "resource": "aws_s3_bucket_server_side_encryption_configuration.cloudhsm_v2_vpc_flow_log_access_logs",
+      "severity": "MEDIUM",
+      "status": "fixed",
+      "supersedes": null,
+      "title": "S3 access-logs target bucket uses SSE-KMS, which S3 server access logging does not support \u2014 log delivery will silently fail"
+    },
+    {
+      "confidence": "high",
+      "explanation": "aws_flow_log.cloudhsm_v2_vpc publishes to aws_s3_bucket.cloudhsm_v2_vpc_flow_logs via log_destination_type = \"s3\". AWS's VPC Flow Logs documentation requires the destination bucket to carry a bucket policy granting the delivery.logs.amazonaws.com service principal s3:PutObject (with an s3:x-amz-acl=bucket-owner-full-control condition) and s3:GetBucketAcl \u2014 Terraform doesn't add this automatically the way the AWS console does when you enable flow logs there. Separately, since the bucket's SSE config forces aws:kms on aws_kms_key.cloudhsm_v2_vpc_flow_logs, the same delivery.logs.amazonaws.com principal also needs kms:Encrypt/kms:GenerateDataKey* on that key \u2014 the key's current policy only grants the account root full access, with no statement for the log-delivery service. Individually, holden's checks for 'bucket has SSE-KMS' and 'flow log has an S3 destination' both pass; the composition still can't deliver a single log record.",
+      "file": "example/examplea/aws_s3_bucket.cloudhsm_v2_vpc_flow_logs.tf",
+      "first_seen": "2026-08-19",
+      "fix": "data \"aws_iam_policy_document\" \"cloudhsm_v2_vpc_flow_logs_bucket\" {\n  statement {\n    sid    = \"AWSLogDeliveryWrite\"\n    effect = \"Allow\"\n\n    principals {\n      type        = \"Service\"\n      identifiers = [\"delivery.logs.amazonaws.com\"]\n    }\n\n    actions   = [\"s3:PutObject\"]\n    resources = [\"${aws_s3_bucket.cloudhsm_v2_vpc_flow_logs.arn}/*\"]\n\n    condition {\n      test     = \"StringEquals\"\n      variable = \"s3:x-amz-acl\"\n      values   = [\"bucket-owner-full-control\"]\n    }\n\n    condition {\n      test     = \"StringEquals\"\n      variable = \"aws:SourceAccount\"\n      values   = [data.aws_caller_identity.current.account_id]\n    }\n  }\n\n  statement {\n    sid    = \"AWSLogDeliveryCheck\"\n    effect = \"Allow\"\n\n    principals {\n      type        = \"Service\"\n      identifiers = [\"delivery.logs.amazonaws.com\"]\n    }\n\n    actions   = [\"s3:GetBucketAcl\", \"s3:ListBucket\"]\n    resources = [aws_s3_bucket.cloudhsm_v2_vpc_flow_logs.arn]\n\n    condition {\n      test     = \"StringEquals\"\n      variable = \"aws:SourceAccount\"\n      values   = [data.aws_caller_identity.current.account_id]\n    }\n  }\n}\n\nresource \"aws_s3_bucket_policy\" \"cloudhsm_v2_vpc_flow_logs\" {\n  bucket = aws_s3_bucket.cloudhsm_v2_vpc_flow_logs.id\n  policy = data.aws_iam_policy_document.cloudhsm_v2_vpc_flow_logs_bucket.json\n}\n\n# Add to the existing data.aws_iam_policy_document.cloudhsm_v2_vpc_flow_logs_kms in aws_kms_key.cloudhsm_v2_vpc_flow_logs.tf:\n  statement {\n    sid    = \"AllowFlowLogsDeliveryKeyUsage\"\n    effect = \"Allow\"\n\n    principals {\n      type        = \"Service\"\n      identifiers = [\"delivery.logs.amazonaws.com\"]\n    }\n\n    actions   = [\"kms:Encrypt\", \"kms:Decrypt\", \"kms:GenerateDataKey*\"]\n    resources = [\"*\"]\n\n    condition {\n      test     = \"StringEquals\"\n      variable = \"aws:SourceAccount\"\n      values   = [data.aws_caller_identity.current.account_id]\n    }\n  }",
+      "fixable": true,
+      "id": "HOLDEN_AI_002",
+      "last_seen": "2026-08-19",
+      "line": 55,
+      "principle": "logging-and-monitoring",
+      "related_resources": [
+        "aws_s3_bucket.cloudhsm_v2_vpc_flow_logs",
+        "aws_kms_key.cloudhsm_v2_vpc_flow_logs"
+      ],
+      "remediation": "Add an aws_s3_bucket_policy on aws_s3_bucket.cloudhsm_v2_vpc_flow_logs granting delivery.logs.amazonaws.com s3:PutObject (condition: s3:x-amz-acl = bucket-owner-full-control, aws:SourceAccount = this account) and s3:GetBucketAcl/s3:ListBucket. Add a second statement to data.aws_iam_policy_document.cloudhsm_v2_vpc_flow_logs_kms granting delivery.logs.amazonaws.com kms:Encrypt, kms:Decrypt, kms:GenerateDataKey* (condition: aws:SourceAccount = this account).",
+      "resource": "aws_flow_log.cloudhsm_v2_vpc",
+      "severity": "MEDIUM",
+      "status": "fixed",
+      "supersedes": null,
+      "title": "VPC flow log's S3 destination bucket has no bucket policy granting the log-delivery service write access \u2014 delivery will fail"
+    }
+  ],
+  "scan_date": "2026-08-19T00:00:00Z",
+  "scan_path": ".",
+  "suggested_policies": [
+    {
+      "implementation_note": "No DSL extension was actually needed \u2014 references.must accepts a full nested ResourcePolicy, and forbids_companion inside it evaluates against the resolved target resource's own graph edges (confirmed by reading internal/policy/evaluator.go's checkReferences \u2192 evaluateResourcePolicy \u2192 checkForbidsCompanion call chain, and by an existing shipped policy, HLD_AWS_210, using the identical references+must+forbids_companion shape). Implemented directly in the local paloaltonetworks/holden fork at E:\\Code\\holden as HLD_AWS_308 (policies/aws/encryption/s3-logging-target-no-kms.yaml), with tests/fixtures/s3-logging-target-kms-{pass,fail} and internal/policy/s3_logging_target_kms_test.go. go test ./internal/policy/... and golangci-lint run ./... both clean. Committed and pushed straight to origin main (no PR \u2014 per standing instruction not to open PRs against this fork, and upstream paloaltonetworks/holden PRs are blocked by this machine's SSO auth).",
+      "rationale": "HLD_AWS_282 already requires every aws_s3_bucket_server_side_encryption_configuration to use aws:kms, but that's actively wrong for a bucket that's the target of an aws_s3_bucket_logging.target_bucket reference \u2014 S3 server access logging silently fails to deliver to an SSE-KMS bucket. A rule that follows the target_bucket reference and asserts the target's own SSE config resource stays off aws:kms catches this composition directly, the same shape of bug this review just found by hand.",
+      "status": "implemented",
+      "yaml": "id: HLD_AWS_308\nname: S3 server-access-log target buckets must not use SSE-KMS encryption\ncloud: aws\nprinciple: encryption\nseverity: MEDIUM\nrationale: |\n  Amazon S3 server access logging does not support SSE-KMS on the destination\n  (target) bucket \u2014 only SSE-S3 (AES256) is supported. If the target bucket's\n  server-side encryption configuration specifies aws:kms, S3 silently drops\n  log records instead of raising a visible error, so the misconfiguration is\n  easy to ship and stays invisible until someone goes looking for access logs\n  that were never delivered.\nremediation: |\n  Set the target bucket's aws_s3_bucket_server_side_encryption_configuration\n  to sse_algorithm = \"AES256\" (SSE-S3), not \"aws:kms\".\nresources:\n  aws_s3_bucket_logging:\n    references:\n      via: target_bucket\n      type: aws_s3_bucket\n      must:\n        forbids_companion:\n          type: aws_s3_bucket_server_side_encryption_configuration\n          via: bucket\n          where:\n            path: rule.apply_server_side_encryption_by_default.sse_algorithm\n            equals: aws:kms\n"
+    }
+  ],
+  "suggested_suppressions": []
+}
