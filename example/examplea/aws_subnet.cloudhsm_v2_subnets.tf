@@ -17,3 +17,14 @@ resource "aws_subnet" "cloudhsm_v2_subnets" {
 resource "aws_default_security_group" "cloudhsm_v2_vpc" {
   vpc_id = aws_vpc.cloudhsm_v2_vpc.id
 }
+
+resource "aws_network_acl" "cloudhsm_v2_vpc" {
+  vpc_id     = aws_vpc.cloudhsm_v2_vpc.id
+  subnet_ids = aws_subnet.cloudhsm_v2_subnets[*].id
+}
+
+resource "aws_network_acl_association" "cloudhsm_v2_subnets" {
+  count          = 2
+  subnet_id      = aws_subnet.cloudhsm_v2_subnets[count.index].id
+  network_acl_id = aws_network_acl.cloudhsm_v2_vpc.id
+}

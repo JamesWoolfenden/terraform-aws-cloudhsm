@@ -1,3 +1,4 @@
+# holden:ignore:HLD_AWS_310: flow-log bucket with a 90-day expiration lifecycle — not a candidate for immutability, and Object Lock can only be set at creation (would require destroying/recreating a live bucket)
 resource "aws_s3_bucket" "cloudhsm_v2_vpc_flow_logs" {
   bucket_prefix = "cloudhsm-v2-vpc-flow-logs-"
 }

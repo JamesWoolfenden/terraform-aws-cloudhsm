@@ -1,4 +1,5 @@
 # holden:ignore:HLD_AWS_144: dedicated access-logs bucket for the flow-log bucket; a third bucket to log the logging bucket is not warranted for this example
+# holden:ignore:HLD_AWS_310: access-logs bucket with a 90-day expiration lifecycle — not a candidate for immutability, and Object Lock can only be set at creation (would require destroying/recreating a live bucket)
 resource "aws_s3_bucket" "cloudhsm_v2_vpc_flow_log_access_logs" {
   bucket_prefix = "cloudhsm-v2-vpc-flow-log-access-logs-"
 }
